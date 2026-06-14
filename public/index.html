@@ -180,6 +180,71 @@
   .btn.loading .spinner { display: inline-block; }
   @keyframes spin { to { transform: rotate(360deg); } }
 
+  /* ---------- Overlay "Generando…" con escáner ---------- */
+  .scan-overlay {
+    position: fixed; inset: 0; z-index: 100;
+    background: rgba(11,31,51,.78); backdrop-filter: blur(6px);
+    display: none; align-items: center; justify-content: center; flex-direction: column;
+    opacity: 0; transition: opacity .25s ease;
+  }
+  .scan-overlay.show { display: flex; opacity: 1; }
+  .scan-card {
+    background: var(--surface); border: 1px solid var(--line); border-radius: 18px;
+    box-shadow: 0 24px 70px rgba(0,0,0,.4); padding: 34px 38px 30px;
+    width: min(360px, 86vw); text-align: center;
+  }
+  /* Documento estilizado que se "escanea" */
+  .scanner { position: relative; width: 150px; height: 188px; margin: 4px auto 22px; }
+  .scan-doc {
+    position: absolute; inset: 0; background: #FAFBFD;
+    border: 1.5px solid var(--line); border-radius: 10px;
+    box-shadow: 0 6px 18px rgba(11,31,51,.1); overflow: hidden;
+  }
+  .scan-doc::before {
+    content: ""; position: absolute; top: 20px; left: 18px; width: 46px; height: 46px;
+    border-radius: 50%; background: #E7ECF2;
+  }
+  .scan-line-row { position: absolute; left: 18px; right: 18px; height: 7px; border-radius: 4px; background: #E7ECF2; }
+  .l1 { top: 30px; left: 78px; right: 20px; } .l2 { top: 46px; left: 78px; right: 30px; }
+  .l3 { top: 84px; } .l4 { top: 100px; right: 34px; } .l5 { top: 116px; }
+  .l6 { top: 132px; right: 46px; } .l7 { top: 148px; } .l8 { top: 164px; right: 28px; }
+  /* Línea de escaneo que recorre el documento */
+  .scan-beam {
+    position: absolute; left: -2px; right: -2px; height: 26px; top: 0;
+    background: linear-gradient(180deg, rgba(45,107,255,0) 0%, rgba(45,107,255,.28) 45%, rgba(45,107,255,.9) 50%, rgba(45,107,255,.28) 55%, rgba(45,107,255,0) 100%);
+    box-shadow: 0 0 16px 2px rgba(45,107,255,.55);
+    animation: scanmove 1.9s cubic-bezier(.5,0,.5,1) infinite;
+  }
+  .scan-beam::after {
+    content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 2px;
+    background: var(--primary); box-shadow: 0 0 10px 1px var(--primary);
+  }
+  @keyframes scanmove {
+    0%   { top: -14px; } 50% { top: calc(100% - 12px); } 100% { top: -14px; }
+  }
+  .scan-title {
+    font-family: "Space Grotesk", sans-serif; font-weight: 700; font-size: 19px;
+    color: var(--ink); margin: 0 0 4px;
+  }
+  .scan-title .dots::after { content: ""; animation: dots 1.4s steps(4,end) infinite; }
+  @keyframes dots { 0%{content:"";} 25%{content:".";} 50%{content:"..";} 75%{content:"...";} 100%{content:"";} }
+  .scan-sub { font-size: 13px; color: var(--ink-faint); margin: 0 0 18px; min-height: 18px; transition: opacity .2s; }
+  /* Barra de progreso indeterminada */
+  .scan-bar { height: 6px; border-radius: 6px; background: #E7ECF2; overflow: hidden; }
+  .scan-bar > i {
+    display: block; height: 100%; width: 40%; border-radius: 6px;
+    background: linear-gradient(90deg, var(--primary), var(--primary-l, #5A8BFF));
+    animation: barslide 1.3s ease-in-out infinite;
+  }
+  @keyframes barslide {
+    0% { transform: translateX(-120%); } 100% { transform: translateX(330%); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .scan-beam, .scan-bar > i, .scan-title .dots::after { animation: none; }
+    .scan-beam { top: 50%; }
+    .scan-bar > i { width: 100%; }
+  }
+
   /* Estado / errores */
   .status { margin-top: 14px; font-size: 13.5px; display: none; }
   .status.show { display: block; }
@@ -413,6 +478,28 @@
   <div class="wrap">Filtro ATS · Herramienta de análisis de CV. El procesamiento del documento ocurre en tu navegador; el texto se envía al servidor solo para el análisis con IA.</div>
 </footer>
 
+<!-- Overlay de escaneo -->
+<div class="scan-overlay" id="scanOverlay" role="status" aria-live="polite" aria-hidden="true">
+  <div class="scan-card">
+    <div class="scanner" aria-hidden="true">
+      <div class="scan-doc">
+        <span class="scan-line-row l1"></span>
+        <span class="scan-line-row l2"></span>
+        <span class="scan-line-row l3"></span>
+        <span class="scan-line-row l4"></span>
+        <span class="scan-line-row l5"></span>
+        <span class="scan-line-row l6"></span>
+        <span class="scan-line-row l7"></span>
+        <span class="scan-line-row l8"></span>
+      </div>
+      <div class="scan-beam"></div>
+    </div>
+    <p class="scan-title">Generando<span class="dots"></span></p>
+    <p class="scan-sub" id="scanSub">Escaneando tu currículum…</p>
+    <div class="scan-bar"><i></i></div>
+  </div>
+</div>
+
 <script>
   pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 
@@ -542,7 +629,8 @@ Todo el contenido textual debe estar en español. Sé específico y concreto; ev
     const btn = $("analyzeBtn");
     btn.classList.add("loading"); btn.disabled = true;
     btn.querySelector(".btn-text").textContent = "Analizando…";
-    setStatus("Procesando con IA. Esto puede tardar unos segundos…", "info");
+    setStatus("", "info");
+    startScan();
 
     try {
       const resp = await fetch("/api/analyze", {
@@ -559,15 +647,46 @@ Todo el contenido textual debe estar en español. Sé específico y concreto; ev
       }
 
       lastAnalysis = { ...data, _meta: { jobTitle, jobDesc, cvFileName, date: new Date() } };
+      stopScan();
       renderResults(lastAnalysis);
       setStatus("", "info");
     } catch (err) {
       console.error(err);
+      stopScan();
       setStatus(err.message || "Ocurrió un error al analizar el documento.", "err");
     } finally {
       btn.classList.remove("loading"); btn.disabled = false;
       btn.querySelector(".btn-text").textContent = "Analizar compatibilidad ATS";
     }
+  }
+
+  // ---------- Overlay de escaneo ----------
+  let scanTimer = null;
+  function startScan() {
+    const ov = $("scanOverlay"), sub = $("scanSub");
+    const msgs = [
+      "Escaneando tu currículum…",
+      "Extrayendo palabras clave…",
+      "Comparando con los requisitos del puesto…",
+      "Revisando formato y legibilidad para el ATS…",
+      "Redactando recomendaciones…",
+    ];
+    let i = 0;
+    sub.textContent = msgs[0];
+    ov.classList.add("show"); ov.setAttribute("aria-hidden", "false");
+    document.body.style.overflow = "hidden";
+    clearInterval(scanTimer);
+    scanTimer = setInterval(() => {
+      i = (i + 1) % msgs.length;
+      sub.style.opacity = 0;
+      setTimeout(() => { sub.textContent = msgs[i]; sub.style.opacity = 1; }, 200);
+    }, 2200);
+  }
+  function stopScan() {
+    const ov = $("scanOverlay");
+    clearInterval(scanTimer); scanTimer = null;
+    ov.classList.remove("show"); ov.setAttribute("aria-hidden", "true");
+    document.body.style.overflow = "";
   }
 
   function parseJson(text) {
